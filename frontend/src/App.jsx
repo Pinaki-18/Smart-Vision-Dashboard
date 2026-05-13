@@ -106,7 +106,7 @@ function App() {
         oc.fillStyle = color
         oc.font = 'bold 14px monospace'
         const conf = face.confidence ? ` ${(face.confidence * 100).toFixed(0)}%` : ''
-        oc.fillText(`${face.name}${conf}`, face.x + 4, face.y > 20 ? face.y - 6 : face.y + face.height + 16)
+        oc.fillText(`#${face.id} ${face.name}${conf}`, face.x + 4, face.y > 20 ? face.y - 6 : face.y + face.height + 16)
       })
 
       lastObjectsRef.current.forEach(obj => {
@@ -121,7 +121,7 @@ function App() {
         oc.fillText(`${obj.label} ${(obj.confidence * 100).toFixed(0)}%`, obj.x + 2, obj.y > 16 ? obj.y - 4 : obj.y + obj.height + 13)
       })
 
-    }, 1000 / 8)
+    }, 1000 / 5)
 
     return () => clearInterval(interval)
   }, [isStreaming])
@@ -151,11 +151,10 @@ function App() {
   return (
     <div style={{ display: 'flex', fontFamily: 'monospace', background: COLORS.bg, color: COLORS.text, minHeight: '100vh' }}>
 
-      {/* MAIN */}
       <div style={{ flex: 1, padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <h1 style={{ color: COLORS.known, margin: 0, fontSize: '1.3rem', letterSpacing: '2px' }}>⬡ SMART VISION DASHBOARD</h1>
-          {isStreaming && <span style={{ background: '#00ff4122', color: COLORS.known, padding: '3px 12px', borderRadius: '20px', fontSize: '11px', border: `1px solid ${COLORS.known}`, animation: 'pulse 1.5s infinite' }}>● LIVE</span>}
+          {isStreaming && <span style={{ background: '#00ff4122', color: COLORS.known, padding: '3px 12px', borderRadius: '20px', fontSize: '11px', border: `1px solid ${COLORS.known}` }}>● LIVE</span>}
         </div>
 
         {error && <p style={{ color: COLORS.unknown, background: '#ff333322', padding: '8px 12px', borderRadius: '4px', margin: 0 }}>{error}</p>}
@@ -182,7 +181,6 @@ function App() {
           </button>
         </div>
 
-        {/* REGISTER */}
         <div style={{ background: COLORS.panel, padding: '1rem', borderRadius: '8px', border: `1px solid ${COLORS.border}`, maxWidth: '640px' }}>
           <p style={{ color: COLORS.known, margin: '0 0 0.75rem', fontSize: '0.8rem', letterSpacing: '2px' }}>◈ REGISTER FACE</p>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -197,7 +195,6 @@ function App() {
           {registerMsg && <p style={{ color: registerMsg.includes('fail') || registerMsg.includes('Error') ? COLORS.unknown : COLORS.known, margin: '0.5rem 0 0', fontSize: '12px' }}>{registerMsg}</p>}
         </div>
 
-        {/* DETECTED OBJECTS */}
         {detectedObjects.length > 0 && (
           <div style={{ background: COLORS.panel, padding: '0.75rem 1rem', borderRadius: '8px', border: `1px solid ${COLORS.border}`, maxWidth: '640px' }}>
             <p style={{ color: COLORS.object, margin: '0 0 0.5rem', fontSize: '0.8rem', letterSpacing: '2px' }}>◈ DETECTED OBJECTS</p>
@@ -210,7 +207,6 @@ function App() {
         )}
       </div>
 
-      {/* SIDEBAR */}
       <div style={{ width: '280px', background: COLORS.panel, borderLeft: `1px solid ${COLORS.border}`, padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <p style={{ color: COLORS.known, margin: 0, fontSize: '0.8rem', letterSpacing: '2px', borderBottom: `1px solid ${COLORS.border}`, paddingBottom: '0.75rem' }}>◈ IDENTITY FEED</p>
         <div style={{ overflowY: 'auto', flex: 1 }}>

@@ -1,4 +1,5 @@
 from object_detection import detect_objects
+from centroid_tracker import CentroidTracker
 from attendance import log_attendance, get_attendance
 from identity_matching import identify_face
 from fastapi import FastAPI, UploadFile, File
@@ -21,6 +22,7 @@ os.makedirs("logs", exist_ok=True)
 os.makedirs("registration", exist_ok=True)
 
 face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+tracker = CentroidTracker(max_disappeared=20)
 
 frame_count = 0
 last_identities = {}
@@ -40,12 +42,19 @@ async def receive_frame(payload: dict):
     image = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     gray = cv2.equalizeHist(gray)
-    detected = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=6, minSize=(80, 80), maxSize=(400, 400))
+    
+    detected = face_cascade.detectMultiScale(
+    gray, scaleFactor=1.1, minNeighbors=4,
+    minSize=(60, 60), maxSize=(600, 600)
+)
+    
     frame_count += 1
+    rects = [(x, y, w, h) for (x, y, w, h) in detected]
+    tracked = tracker.update(rects)
     faces = []
     for i, (x, y, w, h) in enumerate(detected):
         key = f"face_{i}"
-        if frame_count % 15 == 0 or key not in last_identities:
+        if frame_count % 20 == 0:
             face_crop = image[y:y+h, x:x+w]
             temp_path = f"temp_detect_{i}.jpg"
             cv2.imwrite(temp_path, face_crop)
@@ -53,13 +62,14 @@ async def receive_frame(payload: dict):
             last_identities[key] = identity
             if identity["name"] != "Unknown":
                 log_attendance(identity["name"])
-        else:
-            identity = last_identities[key]
+        identity = last_identities.get(key, {"name": "Unknown", "confidence": 0})
+        object_id = list(tracked.keys())[i] if i < len(tracked) else i
         faces.append({
             "x": int(x), "y": int(y),
             "width": int(w), "height": int(h),
             "name": identity["name"],
-            "confidence": identity["confidence"]
+            "confidence": identity["confidence"],
+            "id": int(object_id)
         })
     return {"faces": faces}
 
