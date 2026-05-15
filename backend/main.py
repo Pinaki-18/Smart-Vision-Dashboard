@@ -1,3 +1,4 @@
+from groq import Groq
 from object_detection import detect_objects
 from centroid_tracker import CentroidTracker
 from attendance import log_attendance, get_attendance
@@ -6,7 +7,7 @@ from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from known_faces import register_face, get_all_known_faces
 from face_embeddings import get_embedding, base64_to_image
-import os, cv2, numpy as np, base64, shutil
+import os, cv2, numpy as np, base64, shutil, time
 
 app = FastAPI(title="Smart Vision Dashboard API")
 
@@ -26,6 +27,10 @@ tracker = CentroidTracker(max_disappeared=20)
 
 frame_count = 0
 last_identities = {}
+zone = {"x": 100, "y": 100, "width": 400, "height": 300}
+unknown_timer = {}
+ALERT_THRESHOLD = 10
+alerts = []
 
 @app.get("/")
 def read_root():
@@ -33,7 +38,7 @@ def read_root():
 
 @app.post("/frame")
 async def receive_frame(payload: dict):
-    global frame_count, last_identities
+    global frame_count, last_identities, unknown_timer, alerts
     frame_data = payload.get("frame", "")
     if "," in frame_data:
         frame_data = frame_data.split(",")[1]
@@ -42,12 +47,10 @@ async def receive_frame(payload: dict):
     image = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     gray = cv2.equalizeHist(gray)
-    
     detected = face_cascade.detectMultiScale(
-    gray, scaleFactor=1.1, minNeighbors=4,
-    minSize=(60, 60), maxSize=(600, 600)
-)
-    
+        gray, scaleFactor=1.1, minNeighbors=4,
+        minSize=(60, 60), maxSize=(600, 600)
+    )
     frame_count += 1
     rects = [(x, y, w, h) for (x, y, w, h) in detected]
     tracked = tracker.update(rects)
@@ -64,6 +67,17 @@ async def receive_frame(payload: dict):
                 log_attendance(identity["name"])
         identity = last_identities.get(key, {"name": "Unknown", "confidence": 0})
         object_id = list(tracked.keys())[i] if i < len(tracked) else i
+
+        if identity["name"] == "Unknown":
+            if key not in unknown_timer:
+                unknown_timer[key] = time.time()
+            elif time.time() - unknown_timer[key] > ALERT_THRESHOLD:
+                alert_msg = f"ALERT: Unknown person detected for more than {ALERT_THRESHOLD} seconds!"
+                if alert_msg not in alerts:
+                    alerts.append(alert_msg)
+        else:
+            unknown_timer.pop(key, None)
+
         faces.append({
             "x": int(x), "y": int(y),
             "width": int(w), "height": int(h),
@@ -106,3 +120,48 @@ async def log_attendance_route(payload: dict):
 @app.get("/get-attendance")
 async def get_attendance_route(date: str = None):
     return get_attendance(date)
+
+@app.post("/set-zone")
+async def set_zone(payload: dict):
+    global zone
+    zone = payload
+    return {"message": "Zone updated", "zone": zone}
+
+@app.get("/zone-count")
+async def zone_count():
+    return {"zone": zone}
+
+@app.get("/alerts")
+async def get_alerts():
+    global alerts
+    current_alerts = alerts.copy()
+    alerts = []
+    return {"alerts": current_alerts}
+
+@app.post("/narrate-scene")
+async def narrate_scene(payload: dict):
+    faces = payload.get("faces", [])
+    objects = payload.get("objects", [])
+    face_desc = []
+    for f in faces:
+        if f["name"] != "Unknown":
+            face_desc.append(f["name"])
+        else:
+            face_desc.append("an unknown person")
+    obj_desc = [o["label"] for o in objects]
+    scene = ""
+    if face_desc:
+        scene += f"People in scene: {', '.join(face_desc)}. "
+    if obj_desc:
+        scene += f"Objects detected: {', '.join(set(obj_desc))}. "
+    if not scene:
+        return {"narration": "No activity detected in the scene."}
+    client = Groq(api_key="your_groq_api_key_here")
+    response = client.chat.completions.create(
+        messages=[{
+            "role": "user",
+            "content": f"In 1-2 sentences describe this office scene naturally: {scene}"
+        }],
+        model="llama-3.3-70b-versatile"
+    )
+    return {"narration": response.choices[0].message.content}

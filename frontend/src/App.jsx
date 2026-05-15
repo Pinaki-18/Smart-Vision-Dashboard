@@ -17,10 +17,13 @@ function App() {
   const lastFacesRef = useRef([])
   const lastObjectsRef = useRef([])
   const frameSkip = useRef(0)
+  const zoneRef = useRef({ x: 100, y: 100, width: 400, height: 300 })
   const [identifiedUsers, setIdentifiedUsers] = useState([])
   const [detectedObjects, setDetectedObjects] = useState([])
+  const [zoneCount, setZoneCount] = useState(0)
   const [registerName, setRegisterName] = useState('')
   const [registerMsg, setRegisterMsg] = useState('')
+  const [narration, setNarration] = useState('')
 
   useEffect(() => {
     if (!isStreaming) {
@@ -55,7 +58,7 @@ function App() {
           })
         ]
 
-        if (frameSkip.current % 3 === 0) {
+        if (frameSkip.current % 2 === 0) {
           promises.push(
             fetch('http://localhost:8000/detect-objects', {
               method: 'POST',
@@ -121,9 +124,45 @@ function App() {
         oc.fillText(`${obj.label} ${(obj.confidence * 100).toFixed(0)}%`, obj.x + 2, obj.y > 16 ? obj.y - 4 : obj.y + obj.height + 13)
       })
 
-    }, 1000 / 5)
+      const zone = zoneRef.current
+      oc.strokeStyle = '#00bfff'
+      oc.lineWidth = 2
+      oc.setLineDash([8, 4])
+      oc.strokeRect(zone.x, zone.y, zone.width, zone.height)
+      oc.setLineDash([])
+      oc.fillStyle = '#00bfff'
+      oc.font = '12px monospace'
+      oc.fillText('ZONE', zone.x + 4, zone.y + 16)
 
-    return () => clearInterval(interval)
+      let count = 0
+      lastFacesRef.current.forEach(face => {
+        const cx = face.x + face.width / 2
+        const cy = face.y + face.height / 2
+        if (cx > zone.x && cx < zone.x + zone.width && cy > zone.y && cy < zone.y + zone.height) count++
+      })
+      lastObjectsRef.current.forEach(obj => {
+        const cx = obj.x + obj.width / 2
+        const cy = obj.y + obj.height / 2
+        if (cx > zone.x && cx < zone.x + zone.width && cy > zone.y && cy < zone.y + zone.height) count++
+      })
+      setZoneCount(count)
+
+    }, 1000 / 6)
+
+    const alertInterval = setInterval(async () => {
+      try {
+        const res = await fetch('http://localhost:8000/alerts')
+        const data = await res.json()
+        if (data.alerts && data.alerts.length > 0) {
+          alert(data.alerts[0])
+        }
+      } catch (e) {}
+    }, 5000)
+
+    return () => {
+      clearInterval(interval)
+      clearInterval(alertInterval)
+    }
   }, [isStreaming])
 
   const handleRegister = async () => {
@@ -148,9 +187,25 @@ function App() {
     }, 'image/jpeg')
   }
 
+  const handleNarrate = async () => {
+    try {
+      const res = await fetch('http://localhost:8000/narrate-scene', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          faces: lastFacesRef.current,
+          objects: lastObjectsRef.current
+        })
+      })
+      const data = await res.json()
+      setNarration(data.narration)
+    } catch {
+      setNarration('Failed to narrate scene.')
+    }
+  }
+
   return (
     <div style={{ display: 'flex', fontFamily: 'monospace', background: COLORS.bg, color: COLORS.text, minHeight: '100vh' }}>
-
       <div style={{ flex: 1, padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <h1 style={{ color: COLORS.known, margin: 0, fontSize: '1.3rem', letterSpacing: '2px' }}>⬡ SMART VISION DASHBOARD</h1>
@@ -205,6 +260,18 @@ function App() {
             </div>
           </div>
         )}
+
+        <div style={{ background: COLORS.panel, padding: '0.75rem 1rem', borderRadius: '8px', border: `1px solid #00bfff`, maxWidth: '640px' }}>
+          <p style={{ color: '#00bfff', margin: 0, fontSize: '0.8rem', letterSpacing: '2px' }}>◈ ZONE OCCUPANCY: {zoneCount} object(s)</p>
+        </div>
+
+        <div style={{ background: COLORS.panel, padding: '1rem', borderRadius: '8px', border: `1px solid #9b59b6`, maxWidth: '640px' }}>
+          <p style={{ color: '#9b59b6', margin: '0 0 0.75rem', fontSize: '0.8rem', letterSpacing: '2px' }}>◈ SCENE NARRATION</p>
+          <button onClick={handleNarrate} style={{ padding: '0.5rem 1rem', background: '#9b59b6', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 'bold', borderRadius: '4px', fontFamily: 'monospace' }}>
+            NARRATE SCENE
+          </button>
+          {narration && <p style={{ color: '#c8d6e5', margin: '0.75rem 0 0', fontSize: '13px', lineHeight: '1.5' }}>{narration}</p>}
+        </div>
       </div>
 
       <div style={{ width: '280px', background: COLORS.panel, borderLeft: `1px solid ${COLORS.border}`, padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
