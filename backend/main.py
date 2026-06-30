@@ -178,7 +178,7 @@ async def narrate_scene(payload: dict):
         scene += f"Objects detected: {', '.join(set(obj_desc))}. "
     if not scene:
         return {"narration": "No activity detected in the scene."}
-    client = Groq(api_key=os.getenv("GROQ_API_KEY", "***REMOVED***"))
+    client = Groq(api_key=os.getenv("GROQ_API_KEY"))
     response = client.chat.completions.create(
         messages=[{"role": "user", "content": f"In 1-2 sentences describe this office scene naturally: {scene}"}],
         model="llama-3.3-70b-versatile"
