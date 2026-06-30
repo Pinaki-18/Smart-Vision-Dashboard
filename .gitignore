@@ -6,4 +6,3 @@ backend/known_faces.json
 backend/attendance.json
 frontend/node_modules/
 .env
-smart-vision-dashboard/
